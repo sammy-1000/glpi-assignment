@@ -1,0 +1,77 @@
+# Ready-to-run GLPI stack — no .env file or manual DB setup required.
+# Start:  docker compose up -d
+# Open:   http://localhost:8080
+# Login:   glpi / glpi (change password after first login)
+
+name: glpi
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: glpi_root_secret
+      MYSQL_DATABASE: glpi
+      MYSQL_USER: glpi
+      MYSQL_PASSWORD: glpi
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-pglpi_root_secret"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  glpi:
+    image: glpi/glpi:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      GLPI_DB_HOST: db
+      GLPI_DB_PORT: "3306"
+      GLPI_DB_NAME: glpi
+      GLPI_DB_USER: glpi
+      GLPI_DB_PASSWORD: glpi
+      GLPI_CRONTAB_ENABLED: "1"
+    volumes:
+      - glpi_data:/var/glpi
+    ports:
+      - "8080:80"
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /var/glpi/config/config_db.php"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  glpi-init:
+    image: glpi/glpi:latest
+    depends_on:
+      glpi:
+        condition: service_healthy
+    environment:
+      GLPI_DB_HOST: db
+      GLPI_DB_PORT: "3306"
+      GLPI_DB_NAME: glpi
+      GLPI_DB_USER: glpi
+      GLPI_DB_PASSWORD: glpi
+    volumes:
+      - glpi_data:/var/glpi
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        echo "Enabling GLPI timezone support..."
+        until /var/www/glpi/bin/console database:enable_timezones --no-interaction; do
+          echo "Waiting for GLPI to finish installing..."
+          sleep 5
+        done
+        echo "Timezone support enabled."
+    restart: "no"
+
+volumes:
+  db_data:
+  glpi_data:
