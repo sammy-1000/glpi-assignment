@@ -9,6 +9,7 @@ Class assignment repo for running **GLPI** locally with a single command. No man
 - [Run GLPI](#run-glpi)
 - [Download size](#download-size)
 - [Use locally](#use-locally)
+- [Production (Dokploy + Traefik)](#production-dokploy--traefik)
 - [Stop / reset](#stop--reset)
 
 ## Install Docker
@@ -67,6 +68,24 @@ Open **http://localhost:8080**
 | Password | `glpi` |
 
 Change the password after first login.
+
+## Production (Dokploy + Traefik)
+
+Use `docker-compose.prod.yml` — **no host ports**; GLPI is only reachable via Traefik on `dokploy-network`.
+
+1. In Dokploy, create a Compose app pointing to `docker-compose.prod.yml`
+2. Set env var: `GLPI_DOMAIN=glpi.yourdomain.com`
+3. Point your domain A record to the server
+4. Deploy
+
+Or from CLI:
+
+```bash
+cp .env.example .env   # edit GLPI_DOMAIN
+docker compose -f docker-compose.prod.yml up -d
+```
+
+`db` stays on a private internal network. Only `glpi` joins `dokploy-network` for Traefik.
 
 ## Stop / reset
 

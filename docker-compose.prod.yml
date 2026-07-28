@@ -1,0 +1,86 @@
+# Production / Dokploy — no host ports; Traefik on dokploy-network only.
+# Deploy: docker compose -f docker-compose.prod.yml up -d
+# Set domain in .env or Dokploy env: GLPI_DOMAIN=glpi.yourdomain.com
+
+name: glpi
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: glpi_root_secret
+      MYSQL_DATABASE: glpi
+      MYSQL_USER: glpi
+      MYSQL_PASSWORD: glpi
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-pglpi_root_secret"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - internal
+
+  glpi:
+    image: glpi/glpi:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      GLPI_DB_HOST: db
+      GLPI_DB_PORT: "3306"
+      GLPI_DB_NAME: glpi
+      GLPI_DB_USER: glpi
+      GLPI_DB_PASSWORD: glpi
+      GLPI_CRONTAB_ENABLED: "1"
+    volumes:
+      - glpi_data:/var/glpi
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /var/glpi/config/config_db.php"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    networks:
+      - internal
+      - dokploy-network
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.http.routers.glpi.rule=Host(`${GLPI_DOMAIN}`)
+      - traefik.http.routers.glpi.entrypoints=websecure
+      - traefik.http.routers.glpi.tls.certresolver=letsencrypt
+      - traefik.http.services.glpi.loadbalancer.server.port=80
+
+  glpi-init:
+    image: glpi/glpi:latest
+    depends_on:
+      glpi:
+        condition: service_healthy
+    environment:
+      GLPI_DB_HOST: db
+      GLPI_DB_PORT: "3306"
+      GLPI_DB_NAME: glpi
+      GLPI_DB_USER: glpi
+      GLPI_DB_PASSWORD: glpi
+    volumes:
+      - glpi_data:/var/glpi
+      - ./docker/glpi/init.sh:/init.sh:ro
+    entrypoint: ["/bin/sh", "/init.sh"]
+    restart: "no"
+    networks:
+      - internal
+
+networks:
+  internal:
+  dokploy-network:
+    external: true
+
+volumes:
+  db_data:
+  glpi_data:
