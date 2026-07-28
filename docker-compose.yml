@@ -61,15 +61,8 @@ services:
       GLPI_DB_PASSWORD: glpi
     volumes:
       - glpi_data:/var/glpi
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        echo "Enabling GLPI timezone support..."
-        until /var/www/glpi/bin/console database:enable_timezones --no-interaction; do
-          echo "Waiting for GLPI to finish installing..."
-          sleep 5
-        done
-        echo "Timezone support enabled."
+      - ./docker/glpi/init.sh:/init.sh:ro
+    entrypoint: ["/bin/sh", "/init.sh"]
     restart: "no"
 
 volumes:
